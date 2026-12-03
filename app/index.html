@@ -35,7 +35,7 @@ textarea{min-height:76px}.row{display:flex;gap:8px}
 <div id="toast" hidden></div>
 <script>
 // ===== CONFIGURACIÓN =====
-const CFG={URL:'',CLAVE:'PRONEFOR2026'}; // URL = dirección de la implementación web de Apps Script
+const CFG={URL:'https://script.google.com/macros/s/AKfycbySI-cSGZcdzF6RG8t2SpWaPCBgbXeSb0AdhWmNZxT3wrXbke1BHRXYlQys06_55lPl/exec',CLAVE:'PRONEFOR2026'}; // URL = dirección de la implementación web de Apps Script
 // ===== ESQUEMA DEL FORMULARIO =====
 const YN=['Sí','No'],ZN=['Sí','No','NS/NC'],PA=['Presencia','Ausencia'],FI=['Formal','Informal'];
 const tx=(i,l,s)=>[i,l,'t',0,s],nu=(i,l,s)=>[i,l,'n',0,s],dt=(i,l,s)=>[i,l,'d',0,s],hr=(i,l,s)=>[i,l,'h',0,s],ar=(i,l,s)=>[i,l,'a',0,s],gp=(i,l,s)=>[i,l,'g',0,s],fo=(i,l,s)=>[i,l,'f',0,s];
@@ -137,7 +137,7 @@ function save(){clearTimeout(tm);tm=setTimeout(()=>{cur.actualizado=Date.now();p
 function nuevo(){const n=new Date();cur={id:'m'+n.getTime(),estado:'borrador',actualizado:n.getTime(),data:{'1E':n.toISOString().slice(0,10),'1Fi':n.toTimeString().slice(0,5),T2A:[{}]}};draw(0);vista('f')}
 function vista(v){$('#form').hidden=v!=='f';$('#bar').hidden=v!=='f';$('#list').hidden=v!=='l';$('#nf').className=v==='f'?'on':'';$('#nl').className=v==='l'?'on':'';if(v==='l')lista();scrollTo(0,0)}
 function limpiar(){document.querySelectorAll('[data-f]').forEach(e=>{if(e.hidden||e.closest('details').hidden)delete cur.data[e.dataset.f]})}
-const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.65))};i.src=URL.createObjectURL(f)});
+const shrink=f=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};i.src=URL.createObjectURL(f)});
 $('#form').addEventListener('input',e=>{const el=e.target;
  if(el.dataset.r!==undefined){cur.data.T2A[el.dataset.r][el.dataset.c]=el.value;return save()}
  const k=el.name;if(!k)return;cur.data[k]=el.type==='checkbox'?[...document.querySelectorAll(`[name="${k}"]:checked`)].map(x=>x.value):el.value;vis();save()});
@@ -154,11 +154,18 @@ $('#list').addEventListener('click',async e=>{const d=e.target.dataset;if(!d.a)r
  if(d.a==='edit'){cur=r;draw(0);vista('f')}
  if(d.a==='del'&&confirm('¿Eliminar este monitoreo del teléfono? No se puede deshacer.')){await del(d.id);lista()}
  if(d.a==='json'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,1)],{type:'application/json'}));a.download=`monitoreo_${r.data['1A']||r.id}.json`;a.click()}});
-async function sync(){if(!CFG.URL)return toast('Falta configurar la URL de Apps Script en CFG.URL');if(!navigator.onLine)return toast('Sin conexión: se enviará cuando haya señal');
- let n=0,er=0;for(const r of(await all()).filter(x=>x.estado==='pendiente')){const data={...r.data},fotos=[];
+let sy=0;
+async function envia(o){const j=await(await fetch(CFG.URL,{method:'POST',body:JSON.stringify({clave:CFG.CLAVE,...o})})).json();if(!j.ok)throw new Error(j.error||'respuesta inválida');return j}
+async function sync(){if(!CFG.URL)return toast('Falta configurar la URL de Apps Script en CFG.URL');if(!navigator.onLine)return toast('Sin conexión: se enviará cuando haya señal');if(sy)return;sy=1;
+ let n=0,er='';
+ for(const r of(await all()).filter(x=>x.estado==='pendiente')){const data={...r.data},fotos=[];
   for(const k in data){const a=[].concat(data[k]);if(a.length&&String(a[0]).startsWith('data:image')){a.forEach(u=>fotos.push({campo:k,mime:'image/jpeg',b64:u.split(',')[1]}));delete data[k]}}
-  try{const j=await(await fetch(CFG.URL,{method:'POST',body:JSON.stringify({clave:CFG.CLAVE,accion:'monitoreo_app',id:r.id,datos:data,fotos})})).json();if(j.ok){r.estado='enviado';await put(r);n++}else er++}catch{er++}}
- toast(`Enviados: ${n}${er?` · con error: ${er} (quedan pendientes)`:''}`);if(!$('#list').hidden)lista()}
+  try{
+   if(!r.subido){toast('Enviando datos…');await envia({accion:'monitoreo_app',id:r.id,datos:data});r.subido=1;r.fotosEnv=0;await put(r)}
+   for(let i=r.fotosEnv||0;i<fotos.length;i++){toast(`Enviando foto ${i+1} de ${fotos.length}…`);await envia({accion:'foto_app',id:r.id,n:i+1,...fotos[i]});r.fotosEnv=i+1;await put(r)}
+   r.estado='enviado';await put(r);n++
+  }catch(x){er=x.message||'error de conexión';break}}
+ sy=0;toast(er?`No se pudo terminar el envío (${er}). Queda pendiente y se reintenta.`:`Enviados: ${n}`);if(!$('#list').hidden)lista()}
 $('#bd').onclick=()=>{limpiar();cur.actualizado=Date.now();put(cur);toast('Borrador guardado en el teléfono')};
 $('#bf').onclick=async()=>{limpiar();if(!cur.data['1A']||!cur.data['1E'])return toast('Completá el código del plan (1.A) y la fecha (1.E)');cur.estado='pendiente';cur.actualizado=Date.now();await put(cur);toast('Guardado. Se enviará al haber conexión.');vista('l');if(navigator.onLine&&CFG.URL)sync()};
 $('#bn').onclick=()=>confirm('¿Empezar un monitoreo nuevo? El actual queda guardado como borrador.')&&(put(cur),nuevo());
