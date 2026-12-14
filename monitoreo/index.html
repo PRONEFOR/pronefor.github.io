@@ -785,7 +785,7 @@
     }
 
     if(!datosAnio.length){
-      cont.innerHTML = '<div class="grafico-vacio">Todavía no hay datos para graficar.</div>';
+      cont.innerHTML = '<div class="grafico-vacio">No hay datos para graficar con los filtros aplicados.</div>';
       leyendaEl.innerHTML = "";
       return;
     }
@@ -861,9 +861,9 @@
     pintarEncabezado();
     poblarFiltros();
     const datosAnio = datosDelAnio();
-    pintarGrafico(datosAnio);
-    pintarResumen(datosAnio);
     const filtrados = aplicarFiltros(datosAnio);
+    pintarGrafico(filtrados);
+    pintarResumen(datosAnio);
     const etiquetaPeriodo = anioActivo === TODOS_KEY ? "en total" : `de ${anioActivo}`;
     document.getElementById("conteoFiltro").textContent = anioActivo
       ? `Mostrando ${filtrados.length} de ${datosAnio.length} registros ${etiquetaPeriodo}.`
