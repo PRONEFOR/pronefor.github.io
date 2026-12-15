@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Monitoreo de Planes — ProNEFor / DBN</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23223A2C'/%3E%3Cpath d='M16 5 L24 17 H19 L25 26 H7 L13 17 H8 Z' fill='%23F1EFE4'/%3E%3Crect x='14.5' y='25' width='3' height='4' fill='%238A5A34'/%3E%3C/svg%3E">
+<meta name="description" content="Seguimiento en campo de los planes de manejo y conservación de Bosques Nativos, por provincia, trimestre y estado del informe de fiscalización.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_AR">
+<meta property="og:title" content="Monitoreo de Planes — Programa Nacional de Extensión Forestal">
+<meta property="og:description" content="Seguimiento en campo de los planes de manejo y conservación de Bosques Nativos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
@@ -416,12 +422,81 @@
     .resumen .etiqueta{ font-size:.74rem; }
     header.top{ padding:2rem 1.2rem 2.6rem; }
   }
+
+  /* ---------- Navegación / pie ---------- */
+  .volver{
+    display:inline-block;
+    margin-bottom:1rem;
+    font-size:.82rem;
+    color:#C9D8C4;
+    text-decoration:none;
+    border-bottom:1px solid transparent;
+  }
+  .volver:hover{ color:#fff; border-bottom-color:#C9D8C4; }
+  footer .footer-links{ margin-top:.35rem; }
+  footer a{ color:var(--tierra); text-decoration:none; }
+  footer a:hover{ text-decoration:underline; }
+
+  /* ---------- Gráficos complementarios ---------- */
+  .panel-extra{
+    display:grid;
+    grid-template-columns:1.2fr 1fr;
+    gap:1rem;
+    margin-top:1rem;
+  }
+  .card-extra{
+    border:1px solid var(--linea);
+    background:var(--blanco);
+    padding:1rem 1rem .9rem;
+  }
+  .card-extra h3{
+    font-family:"Fraunces", serif;
+    font-size:.95rem;
+    font-weight:500;
+    color:var(--verde-monte);
+    margin:0 0 .7rem;
+  }
+  .stack{
+    display:flex;
+    height:26px;
+    border:1px solid var(--linea);
+    background:var(--papel-2);
+  }
+  .stack span{ display:block; height:100%; }
+  .stack-leyenda{ list-style:none; margin:.8rem 0 0; padding:0; font-size:.84rem; }
+  .stack-leyenda li{ display:flex; align-items:center; gap:.5rem; margin:.3rem 0; }
+  .stack-leyenda .punto{ width:.7rem; height:.7rem; border-radius:1px; flex:none; }
+  .stack-leyenda b{ margin-left:auto; font-weight:600; }
+  @media (max-width: 720px){
+    .panel-extra{ grid-template-columns:1fr; }
+  }
+
+  /* ---------- Impresión / PDF ---------- */
+  @page{ size:A4 landscape; margin:12mm; }
+  @media print{
+    *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    body{ background:#fff; }
+    .volver, .anios, .filtros, .modal-fondo, .notas, #estadoCarga, .footer-links{ display:none !important; }
+    header.top{ background:#fff !important; padding:0 0 .6rem; border-bottom:2px solid var(--verde-monte); }
+    header.top::before, header.top::after{ display:none !important; }
+    header.top h1, header.top .eyebrow, header.top p.sub, header.top .meta-line{ color:#1C1A16 !important; }
+    main{ padding:0; }
+    .resumen{ margin-top:.8rem; }
+    .grafico-wrap{ overflow:visible; }
+    .grafico-wrap svg{ max-width:100%; height:auto; }
+    .panel-extra, .card-extra, .resumen, .panorama{ break-inside:avoid; }
+    .tabla-wrap{ overflow:visible; border:none; }
+    table{ min-width:0; font-size:.68rem; }
+    thead th{ position:static; }
+    tbody tr{ break-inside:avoid; }
+  }
 </style>
 </head>
 <body>
 
 <header class="top">
   <div class="top-inner">
+    <a class="volver" href="../">← Inicio</a>
     <div class="eyebrow">Programa Nacional de Extensión Forestal · Coordinación de Bosques Nativos · Ley 26.331</div>
     <h1>Monitoreo de planes de manejo y conservación</h1>
     <p class="sub">Seguimiento en campo de los planes correspondientes a Bosques Nativos, por provincia, trimestre y estado del informe de fiscalización.</p>
@@ -441,6 +516,17 @@
     </div>
   </section>
 
+  <section class="panel-extra" id="panelExtra">
+    <div class="card-extra">
+      <h3>Planes por trimestre</h3>
+      <div id="graficoTrimestre"></div>
+    </div>
+    <div class="card-extra">
+      <h3>Alcance de SAT</h3>
+      <div id="graficoSAT"></div>
+    </div>
+  </section>
+
   <div class="anios" id="tabsAnios"></div>
 
   <div class="filtros">
@@ -451,6 +537,8 @@
     <button class="limpiar" id="btnLimpiar">Limpiar filtros</button>
     <span style="flex:1"></span>
     <button class="btn-secundario" id="btnActualizar" type="button">↻ Actualizar</button>
+    <button class="btn-secundario" id="btnExportar" type="button" title="Descarga los registros filtrados en formato CSV (se abre con Excel)">⬇ Exportar a Excel (CSV)</button>
+    <button class="btn-secundario" id="btnImprimir" type="button" title="Imprimir o guardar como PDF">Imprimir / PDF</button>
     <button class="btn-primario" id="btnAbrirForm" type="button">+ Agregar monitoreo</button>
   </div>
   <div class="conteo-filtro" id="conteoFiltro"></div>
@@ -471,7 +559,8 @@
 </main>
 
 <footer>
-  Datos migrados desde Monitoreo_de_planes.xlsx a Google Sheets — cargá monitoreos nuevos con el botón de arriba.
+  <div>Programa Nacional de Extensión Forestal · Dirección de Bosques Nativos · Ley 26.331</div>
+  <div class="footer-links"><a href="../">Inicio</a> · <a href="../ures/">Unidades Regionales</a> · <a href="../monitoreo/">Monitoreo de Planes</a></div>
 </footer>
 
 <div class="modal-fondo" id="modalFondo">
@@ -627,6 +716,7 @@
       : COLUMNAS;
   }
 
+  let filasVisibles = [];
   let ordenColumna = null;
   let ordenDireccion = 1; // 1 = ascendente, -1 = descendente
 
@@ -733,6 +823,7 @@
     const tbody = document.getElementById("cuerpoTabla");
     const cols = columnasActivas();
     tbody.innerHTML = "";
+    filasVisibles = [];
     if(datos.length === 0){
       const tr = document.createElement("tr");
       const td = document.createElement("td");
@@ -744,9 +835,11 @@
       return;
     }
     const columnaOrden = ordenColumna || "Fecha de monitoreo en campo";
-    datos
+    const ordenadas = datos
       .slice()
-      .sort((a,b)=> compararValores(a[columnaOrden], b[columnaOrden]) * ordenDireccion)
+      .sort((a,b)=> compararValores(a[columnaOrden], b[columnaOrden]) * ordenDireccion);
+    filasVisibles = ordenadas;
+    ordenadas
       .forEach(row=>{
         const tr = document.createElement("tr");
         cols.forEach(c=>{ tr.innerHTML += celda(c, row); });
@@ -903,6 +996,93 @@
       .join("");
   }
 
+  // --- Gráficos complementarios (responden a los filtros) ---
+  function pintarExtras(datos){
+    const cT = document.getElementById("graficoTrimestre");
+    const cS = document.getElementById("graficoSAT");
+    if(!cT || !cS) return;
+    if(!datos.length){
+      const vacio = '<div class="grafico-vacio">Sin datos con los filtros aplicados.</div>';
+      cT.innerHTML = vacio; cS.innerHTML = vacio;
+      return;
+    }
+
+    // Planes por trimestre
+    const porT = {};
+    datos.forEach(r=>{ const t = norm(r["Trimestre"]) || "Sin dato"; porT[t] = (porT[t] || 0) + 1; });
+    const ts = Object.keys(porT).sort((a,b)=> a.localeCompare(b, "es", { numeric:true }));
+    const maxT = Math.max(...ts.map(t=>porT[t]));
+    const bw = 46, gap = 24, mi = 10, ms = 24, ah = 130, minf = 28;
+    const w = mi * 2 + ts.length * bw + (ts.length - 1) * gap;
+    const h = ms + ah + minf;
+    let svg = `<line x1="0" y1="${ms+ah}" x2="${w}" y2="${ms+ah}" stroke="#C9C3AC" stroke-width="1"/>`;
+    ts.forEach((t,i)=>{
+      const x = mi + i * (bw + gap);
+      const alto = (porT[t] / maxT) * ah;
+      const y = ms + ah - alto;
+      const etiqueta = /^\d+$/.test(t) ? `Trim. ${t}` : t;
+      svg += `<rect x="${x}" y="${y.toFixed(1)}" width="${bw}" height="${alto.toFixed(1)}" fill="#2F4F3A"><title>${etiqueta}: ${porT[t]} plan(es)</title></rect>`;
+      svg += `<text x="${x + bw/2}" y="${(y-5).toFixed(1)}" font-size="11" font-weight="600" fill="#1C1A16" text-anchor="middle">${porT[t]}</text>`;
+      svg += `<text x="${x + bw/2}" y="${ms+ah+17}" font-size="11" fill="#514E44" text-anchor="middle">${etiqueta}</text>`;
+    });
+    cT.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${Math.max(w, 160)}" height="${h}" style="max-width:100%; height:auto; display:block; font-family:'IBM Plex Sans',sans-serif;" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+
+    // Alcance de SAT
+    const si = datos.filter(r=>normSat(r["Alcanzado por SAT?"]) === "Sí").length;
+    const no = datos.filter(r=>normSat(r["Alcanzado por SAT?"]) === "No").length;
+    const sd = datos.length - si - no;
+    const total = datos.length;
+    const segs = [
+      { n: si, nombre: "Alcanzados por SAT (Sí)", color: "#2F4F3A" },
+      { n: no, nombre: "No alcanzados (No)", color: "#8A5A34" },
+      { n: sd, nombre: "Sin dato", color: "#C9C3AC" }
+    ];
+    const pct = n => Math.round(n / total * 100);
+    cS.innerHTML =
+      '<div class="stack">' + segs.filter(g=>g.n > 0).map(g=>
+        `<span style="width:${(g.n/total*100).toFixed(2)}%; background:${g.color}" title="${g.nombre}: ${g.n}"></span>`).join("") + '</div>' +
+      '<ul class="stack-leyenda">' + segs.map(g =>
+        `<li><span class="punto" style="background:${g.color}"></span>${g.nombre}<b>${g.n} · ${pct(g.n)}%</b></li>`).join("") + '</ul>';
+  }
+
+  // --- Exportar a CSV (se abre directo con Excel) ---
+  function csvCelda(v){
+    const t = String(v ?? "").replace(/\r?\n/g, " ");
+    return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+
+  function exportarCSV(){
+    const estadoEl = document.getElementById("estadoCarga");
+    if(!filasVisibles.length){
+      estadoEl.className = "error";
+      estadoEl.textContent = "No hay registros para exportar con los filtros aplicados.";
+      return;
+    }
+    const cols = columnasActivas();
+    const lineas = [cols.map(c=>csvCelda(c.label)).join(";")];
+    filasVisibles.forEach(row=>{
+      lineas.push(cols.map(c=>{
+        const raw = row[c.key];
+        if(c.key === "Provincia") return csvCelda(normProvincia(raw));
+        if(c.key === "Alcanzado por SAT?") return csvCelda(normSat(raw));
+        return csvCelda(norm(raw));
+      }).join(";"));
+    });
+    // BOM UTF-8 + separador ";" para que Excel (configuración regional AR/ES) lo abra bien.
+    const blob = new Blob(["\uFEFF" + lineas.join("\r\n")], { type:"text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const periodo = anioActivo === TODOS_KEY ? "todos" : anioActivo;
+    a.href = url;
+    a.download = `monitoreo_planes_${periodo}_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    estadoEl.className = "";
+    estadoEl.textContent = `Se exportaron ${filasVisibles.length} registro(s).`;
+  }
+
   function render(){
     pintarTabsAnios();
     pintarEncabezado();
@@ -911,6 +1091,7 @@
     const filtrados = aplicarFiltros(datosAnio);
     pintarGrafico(filtrados, hayFiltrosActivos());
     pintarResumen(datosAnio, filtrados);
+    pintarExtras(filtrados);
     const etiquetaPeriodo = anioActivo === TODOS_KEY ? "en total" : `de ${anioActivo}`;
     document.getElementById("conteoFiltro").textContent = anioActivo
       ? `Mostrando ${filtrados.length} de ${datosAnio.length} registros ${etiquetaPeriodo}.`
@@ -960,6 +1141,8 @@
   }
 
   document.getElementById("btnActualizar").addEventListener("click", cargarDatos);
+  document.getElementById("btnExportar").addEventListener("click", exportarCSV);
+  document.getElementById("btnImprimir").addEventListener("click", ()=> window.print());
 
   // --- Modal para agregar un monitoreo ---
   const modalFondo = document.getElementById("modalFondo");
