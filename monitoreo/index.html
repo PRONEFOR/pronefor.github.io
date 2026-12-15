@@ -107,7 +107,7 @@
   /* ---------- Summary strip ---------- */
   .resumen{
     display:grid;
-    grid-template-columns:repeat(2,1fr);
+    grid-template-columns:repeat(3,1fr);
     gap:1px;
     background:var(--linea);
     margin-top:-1.6rem;
@@ -141,6 +141,12 @@
     color:var(--verde-monte);
     margin-bottom:.9rem;
   }
+  .filtros-activos{
+    font-size:.84rem;
+    color:var(--tinta-suave);
+    margin:-.4rem 0 .9rem;
+  }
+  .filtros-activos b{ color:var(--verde-monte); font-weight:600; }
   .grafico-wrap{
     overflow-x:auto;
     border:1px solid var(--linea);
@@ -404,7 +410,10 @@
   }
 
   @media (max-width: 720px){
-    .resumen{ grid-template-columns:repeat(2,1fr); margin-top:1.4rem; }
+    .resumen{ grid-template-columns:repeat(3,1fr); margin-top:1.4rem; }
+    .resumen .celda{ padding:1rem .8rem .9rem; }
+    .resumen .num{ font-size:1.5rem; }
+    .resumen .etiqueta{ font-size:.74rem; }
     header.top{ padding:2rem 1.2rem 2.6rem; }
   }
 </style>
@@ -425,6 +434,7 @@
 
   <section class="panorama">
     <h2 id="graficoTitulo">Panorama general — planes monitoreados por provincia y año</h2>
+    <div class="filtros-activos" id="filtrosActivos"></div>
     <div class="grafico-wrap" id="graficoWrap">
       <div id="graficoProvincias"></div>
       <div class="grafico-leyenda" id="graficoLeyenda"></div>
@@ -744,21 +754,43 @@
       });
   }
 
-  function pintarResumen(datosAnio){
-    const total = datosAnio.length;
-    const conSat = datosAnio.filter(r=>normSat(r["Alcanzado por SAT?"]) === "Sí").length;
+  function valoresFiltros(){
+    return {
+      provincia: document.getElementById("fProvincia").value,
+      trimestre: document.getElementById("fTrimestre").value,
+      sat: document.getElementById("fSAT").value,
+      texto: document.getElementById("fTexto").value.trim()
+    };
+  }
+
+  function hayFiltrosActivos(){
+    const f = valoresFiltros();
+    return !!(f.provincia || f.trimestre || f.sat || f.texto);
+  }
+
+  function pintarResumen(datosAnio, filtrados){
+    const total = filtrados.length;
+    const conSat = filtrados.filter(r=>normSat(r["Alcanzado por SAT?"]) === "Sí").length;
+    const provincias = new Set(filtrados.map(r => normProvincia(r["Provincia"]) || "Sin provincia")).size;
 
     const pct = (n)=> total ? Math.round((n/total)*100) : 0;
     const etiquetaPeriodo = anioActivo === TODOS_KEY ? "en total" : `en ${anioActivo}`;
+    const aclaracion = hayFiltrosActivos()
+      ? `<br><small style="font-size:.74rem">con los filtros aplicados (de ${datosAnio.length} ${etiquetaPeriodo})</small>`
+      : "";
 
     document.getElementById("resumen").innerHTML = `
       <div class="celda">
         <div class="num">${total}</div>
-        <div class="etiqueta">Planes monitoreados ${etiquetaPeriodo}</div>
+        <div class="etiqueta">Planes monitoreados ${hayFiltrosActivos() ? "" : etiquetaPeriodo}${aclaracion}</div>
+      </div>
+      <div class="celda">
+        <div class="num">${provincias}</div>
+        <div class="etiqueta">Provincia${provincias === 1 ? "" : "s"} con monitoreos</div>
       </div>
       <div class="celda">
         <div class="num">${pct(conSat)}<small>%</small></div>
-        <div class="etiqueta">Alcanzados por SAT (${conSat})</div>
+        <div class="etiqueta">Alcanzados por SAT (${conSat} de ${total})</div>
       </div>
     `;
   }
@@ -773,7 +805,7 @@
   // --- Gráfico: planes monitoreados por provincia y año (histórico completo) ---
   const PALETA_ANIOS = ["#8A5A34", "#2F4F3A", "#B9812E", "#5B6F82", "#A6432F", "#6E6350"];
 
-  function pintarGrafico(datosAnio){
+  function pintarGrafico(datosAnio, hayFiltros){
     const cont = document.getElementById("graficoProvincias");
     const leyendaEl = document.getElementById("graficoLeyenda");
     const tituloEl = document.getElementById("graficoTitulo");
@@ -784,8 +816,22 @@
         : `Planes monitoreados por provincia — ${anioActivo}`;
     }
 
+    const filtrosEl = document.getElementById("filtrosActivos");
+    if(filtrosEl){
+      const f = valoresFiltros();
+      const partes = [];
+      if(f.provincia) partes.push(`Provincia: <b>${f.provincia}</b>`);
+      if(f.trimestre) partes.push(`Trimestre: <b>${f.trimestre}</b>`);
+      if(f.sat) partes.push(`Alcanzado por SAT: <b>${f.sat}</b>`);
+      if(f.texto) partes.push(`Búsqueda: <b>${f.texto.replace(/</g, "&lt;")}</b>`);
+      filtrosEl.innerHTML = `Mostrando <b>${datosAnio.length}</b> plan${datosAnio.length === 1 ? "" : "es"} monitoreado${datosAnio.length === 1 ? "" : "s"}`
+        + (partes.length ? " · " + partes.join(" · ") : "");
+    }
+
     if(!datosAnio.length){
-      cont.innerHTML = '<div class="grafico-vacio">No hay datos para graficar con los filtros aplicados.</div>';
+      cont.innerHTML = '<div class="grafico-vacio">' + (hayFiltros
+        ? "No hay datos para graficar con los filtros aplicados."
+        : "Todavía no hay datos para graficar.") + '</div>';
       leyendaEl.innerHTML = "";
       return;
     }
@@ -811,7 +857,7 @@
     ));
 
     const barW = 14, gapBarras = 3, gapGrupo = 26;
-    const margenIzq = 42, margenSup = 14, altoGrafico = 200, margenInf = 78;
+    const margenIzq = 42, margenSup = 24, altoGrafico = 200, margenInf = 100;
     const anchoGrupo = aniosOrdenados.length * barW + (aniosOrdenados.length - 1) * gapBarras;
     const anchoTotal = margenIzq + 12 + provincias.length * (anchoGrupo + gapGrupo);
     const altoTotal = margenSup + altoGrafico + margenInf;
@@ -836,11 +882,12 @@
         const y = margenSup + altoGrafico - alto;
         if(count > 0){
           barrasSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${alto.toFixed(1)}" fill="${colorAnio[a]}"><title>${p} — ${a}: ${count} plan(es)</title></rect>`;
+          barrasSvg += `<text x="${(x + barW/2).toFixed(1)}" y="${(y - 4).toFixed(1)}" font-size="10" font-weight="600" fill="#1C1A16" text-anchor="middle">${count}</text>`;
         }
       });
       const xLabel = xGrupo + anchoGrupo / 2;
       const yLabel = margenSup + altoGrafico + 14;
-      etiquetasSvg += `<text x="${xLabel.toFixed(1)}" y="${yLabel}" font-size="10.5" fill="#1C1A16" text-anchor="end" transform="rotate(-40 ${xLabel.toFixed(1)} ${yLabel})">${p}</text>`;
+      etiquetasSvg += `<text x="${xLabel.toFixed(1)}" y="${yLabel}" font-size="10.5" fill="#1C1A16" text-anchor="end" transform="rotate(-40 ${xLabel.toFixed(1)} ${yLabel})">${p}${aniosOrdenados.length > 1 ? " (" + totalDe(p) + ")" : ""}</text>`;
     });
 
     cont.innerHTML = `<svg viewBox="0 0 ${anchoTotal} ${altoTotal}" width="${anchoTotal}" height="${altoTotal}" xmlns="http://www.w3.org/2000/svg" style="font-family:'IBM Plex Sans',sans-serif; display:block;">
@@ -862,8 +909,8 @@
     poblarFiltros();
     const datosAnio = datosDelAnio();
     const filtrados = aplicarFiltros(datosAnio);
-    pintarGrafico(filtrados);
-    pintarResumen(datosAnio);
+    pintarGrafico(filtrados, hayFiltrosActivos());
+    pintarResumen(datosAnio, filtrados);
     const etiquetaPeriodo = anioActivo === TODOS_KEY ? "en total" : `de ${anioActivo}`;
     document.getElementById("conteoFiltro").textContent = anioActivo
       ? `Mostrando ${filtrados.length} de ${datosAnio.length} registros ${etiquetaPeriodo}.`
