@@ -113,7 +113,7 @@
   /* ---------- Summary strip ---------- */
   .resumen{
     display:grid;
-    grid-template-columns:repeat(3,1fr);
+    grid-template-columns:repeat(4,1fr);
     gap:1px;
     background:var(--linea);
     margin-top:1.2rem;
@@ -265,7 +265,33 @@
     color:var(--tinta-suave);
     margin-bottom:.6rem;
   }
-  #estadoCarga.error{ color:var(--rojo-alerta); }
+  #estadoCarga.error{
+    color:var(--rojo-alerta);
+    background:#FBEEEA;
+    border:1px solid #E7C4B9;
+    padding:.7rem .9rem;
+    line-height:1.45;
+  }
+  #estadoCarga.error button{ margin-left:.6rem; vertical-align:baseline; }
+  .spinner{
+    display:inline-block;
+    width:.85rem; height:.85rem;
+    margin-right:.45rem;
+    vertical-align:-.12rem;
+    border:2px solid var(--linea);
+    border-top-color:var(--verde-monte);
+    border-radius:50%;
+    animation:girar .8s linear infinite;
+  }
+  @keyframes girar{ to{ transform:rotate(360deg); } }
+  .actualizado{ margin-top:.3rem; font-size:.8rem; color:#AEC0A7; }
+
+  /* ---------- Datos incompletos ---------- */
+  .badge.falta{ background:#FBEBC8; color:#7A5410; border:1px dashed #D9A93A; }
+  tr.incompleto td:first-child{ box-shadow:inset 3px 0 0 var(--ocre); }
+  .resumen .celda.clic{ cursor:pointer; }
+  .resumen .celda.clic:hover{ background:#FBF3DC; }
+  .resumen .celda.clic .etiqueta{ text-decoration:underline dotted; text-underline-offset:2px; }
 
   /* ---------- Modal ---------- */
   .modal-fondo{
@@ -416,7 +442,7 @@
   }
 
   @media (max-width: 720px){
-    .resumen{ grid-template-columns:repeat(3,1fr); margin-top:1.4rem; }
+    .resumen{ grid-template-columns:repeat(2,1fr); margin-top:1.4rem; }
     .resumen .celda{ padding:1rem .8rem .9rem; }
     .resumen .num{ font-size:1.5rem; }
     .resumen .etiqueta{ font-size:.74rem; }
@@ -501,6 +527,7 @@
     <h1>Monitoreo de planes de manejo y conservación</h1>
     <p class="sub">Seguimiento en campo de los planes correspondientes a Bosques Nativos, por provincia, trimestre y estado del informe de fiscalización.</p>
     <div class="meta-line" id="metaLinea">Cargando datos…</div>
+    <div class="actualizado" id="actualizadoEn"></div>
   </div>
 </header>
 
@@ -533,6 +560,11 @@
     <select id="fProvincia"><option value="">Provincia — todas</option></select>
     <select id="fTrimestre"><option value="">Trimestre — todos</option></select>
     <select id="fSAT"><option value="">Alcanzado por SAT — todos</option></select>
+    <select id="fCompletitud" title="Registros con campos obligatorios sin cargar">
+      <option value="">Datos — todos</option>
+      <option value="incompletos">Solo incompletos</option>
+      <option value="completos">Solo completos</option>
+    </select>
     <input type="text" id="fTexto" placeholder="Buscar por ID de plan, técnico, IF...">
     <button class="limpiar" id="btnLimpiar">Limpiar filtros</button>
     <span style="flex:1"></span>
@@ -716,6 +748,26 @@
       : COLUMNAS;
   }
 
+  // Campos que deberían estar siempre cargados. Si un registro no tiene alguno,
+  // se marca como "Falta" en la tabla. Editá esta lista para ajustar el criterio.
+  const CAMPOS_OBLIGATORIOS = [
+    { key:"Año", label:"Año" },
+    { key:"Provincia", label:"Provincia" },
+    { key:"URE N°", label:"URE" },
+    { key:"Trimestre", label:"Trimestre" },
+    { key:"ID PLAN", label:"ID Plan" },
+    { key:"Fecha de monitoreo en campo", label:"Fecha de monitoreo" },
+    { key:"Alcanzado por SAT?", label:"SAT" }
+  ];
+
+  function campoVacio(row, key){
+    return key === "Alcanzado por SAT?" ? !normSat(row[key]) : !norm(row[key]);
+  }
+  function faltantesDe(row){
+    return CAMPOS_OBLIGATORIOS.filter(c => campoVacio(row, c.key)).map(c => c.label);
+  }
+  function esIncompleto(row){ return faltantesDe(row).length > 0; }
+
   let filasVisibles = [];
   let ordenColumna = null;
   let ordenDireccion = 1; // 1 = ascendente, -1 = descendente
@@ -764,6 +816,9 @@
   function celda(col, row){
     const raw = row[col.key];
     const val = norm(raw);
+    if(CAMPOS_OBLIGATORIOS.some(c => c.key === col.key) && campoVacio(row, col.key)){
+      return `<td class="centro"><span class="badge falta" title="Dato obligatorio sin cargar">Falta</span></td>`;
+    }
     if(col.key === "Año") return `<td class="centro">${val || "—"}</td>`;
     if(col.key === "Provincia") return `<td class="provincia">${normProvincia(raw) || "—"}</td>`;
     if(col.key === "Trimestre" || col.key === "URE N°") return `<td class="centro">${val || "—"}</td>`;
@@ -802,12 +857,15 @@
     const p = document.getElementById("fProvincia").value;
     const t = document.getElementById("fTrimestre").value;
     const sat = document.getElementById("fSAT").value;
+    const comp = document.getElementById("fCompletitud").value;
     const texto = document.getElementById("fTexto").value.trim().toLowerCase();
 
     return datos.filter(r=>{
       if(p && normProvincia(r["Provincia"]) !== p) return false;
       if(t && norm(r["Trimestre"]) !== t) return false;
       if(sat && normSat(r["Alcanzado por SAT?"]) !== sat) return false;
+      if(comp === "incompletos" && !esIncompleto(r)) return false;
+      if(comp === "completos" && esIncompleto(r)) return false;
       if(texto){
         const bolsa = [
           r["ID PLAN"], r["ID POA"], r["Acompañantes en campo"],
@@ -842,6 +900,11 @@
     ordenadas
       .forEach(row=>{
         const tr = document.createElement("tr");
+        const faltan = faltantesDe(row);
+        if(faltan.length){
+          tr.className = "incompleto";
+          tr.title = "Datos sin cargar: " + faltan.join(", ");
+        }
         cols.forEach(c=>{ tr.innerHTML += celda(c, row); });
         tbody.appendChild(tr);
       });
@@ -852,19 +915,21 @@
       provincia: document.getElementById("fProvincia").value,
       trimestre: document.getElementById("fTrimestre").value,
       sat: document.getElementById("fSAT").value,
+      completitud: document.getElementById("fCompletitud").value,
       texto: document.getElementById("fTexto").value.trim()
     };
   }
 
   function hayFiltrosActivos(){
     const f = valoresFiltros();
-    return !!(f.provincia || f.trimestre || f.sat || f.texto);
+    return !!(f.provincia || f.trimestre || f.sat || f.completitud || f.texto);
   }
 
   function pintarResumen(datosAnio, filtrados){
     const total = filtrados.length;
     const conSat = filtrados.filter(r=>normSat(r["Alcanzado por SAT?"]) === "Sí").length;
     const provincias = new Set(filtrados.map(r => normProvincia(r["Provincia"]) || "Sin provincia")).size;
+    const incompletos = filtrados.filter(esIncompleto).length;
 
     const pct = (n)=> total ? Math.round((n/total)*100) : 0;
     const etiquetaPeriodo = anioActivo === TODOS_KEY ? "en total" : `en ${anioActivo}`;
@@ -885,7 +950,16 @@
         <div class="num">${pct(conSat)}<small>%</small></div>
         <div class="etiqueta">Alcanzados por SAT (${conSat} de ${total})</div>
       </div>
+      <div class="celda clic" id="celdaIncompletos" title="Clic para ver solo los registros con datos sin cargar (otro clic para volver)">
+        <div class="num" style="${incompletos ? "color:#A6432F" : ""}">${incompletos}</div>
+        <div class="etiqueta">Registros con datos incompletos (de ${total})</div>
+      </div>
     `;
+    document.getElementById("celdaIncompletos").addEventListener("click", ()=>{
+      const f = document.getElementById("fCompletitud");
+      f.value = f.value === "incompletos" ? "" : "incompletos";
+      render();
+    });
   }
 
   function pintarMeta(){
@@ -916,6 +990,7 @@
       if(f.provincia) partes.push(`Provincia: <b>${f.provincia}</b>`);
       if(f.trimestre) partes.push(`Trimestre: <b>${f.trimestre}</b>`);
       if(f.sat) partes.push(`Alcanzado por SAT: <b>${f.sat}</b>`);
+      if(f.completitud) partes.push(`Datos: <b>${f.completitud === "incompletos" ? "solo incompletos" : "solo completos"}</b>`);
       if(f.texto) partes.push(`Búsqueda: <b>${f.texto.replace(/</g, "&lt;")}</b>`);
       filtrosEl.innerHTML = `Mostrando <b>${datosAnio.length}</b> plan${datosAnio.length === 1 ? "" : "es"} monitoreado${datosAnio.length === 1 ? "" : "s"}`
         + (partes.length ? " · " + partes.join(" · ") : "");
@@ -1059,14 +1134,14 @@
       return;
     }
     const cols = columnasActivas();
-    const lineas = [cols.map(c=>csvCelda(c.label)).join(";")];
+    const lineas = [[...cols.map(c=>csvCelda(c.label)), csvCelda("Campos faltantes")].join(";")];
     filasVisibles.forEach(row=>{
-      lineas.push(cols.map(c=>{
+      lineas.push([...cols.map(c=>{
         const raw = row[c.key];
         if(c.key === "Provincia") return csvCelda(normProvincia(raw));
         if(c.key === "Alcanzado por SAT?") return csvCelda(normSat(raw));
         return csvCelda(norm(raw));
-      }).join(";"));
+      }), csvCelda(faltantesDe(row).join(", "))].join(";"));
     });
     // BOM UTF-8 + separador ";" para que Excel (configuración regional AR/ES) lo abra bien.
     const blob = new Blob(["\uFEFF" + lineas.join("\r\n")], { type:"text/csv;charset=utf-8" });
@@ -1099,7 +1174,7 @@
     pintarTabla(filtrados);
   }
 
-  ["fProvincia","fTrimestre","fSAT","fTexto"].forEach(id=>{
+  ["fProvincia","fTrimestre","fSAT","fCompletitud","fTexto"].forEach(id=>{
     document.getElementById(id).addEventListener("input", render);
     document.getElementById(id).addEventListener("change", render);
   });
@@ -1107,36 +1182,100 @@
     document.getElementById("fProvincia").value = "";
     document.getElementById("fTrimestre").value = "";
     document.getElementById("fSAT").value = "";
+    document.getElementById("fCompletitud").value = "";
     document.getElementById("fTexto").value = "";
     render();
   });
 
   // --- Carga de datos desde el backend ---
-  async function cargarDatos(){
+  const TIMEOUT_MS = 25000;
+  let cargando = false;
+  let ultimaConsulta = null;      // cuándo se consultó la planilla por última vez con éxito
+  let ultimaModificacion = null;  // última edición de la planilla (si el backend la informa)
+
+  const escaparHtml = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fechaHora = d => d.toLocaleString("es-AR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+  function errorConCodigo(codigo, mensaje){ const e = new Error(mensaje); e.codigo = codigo; return e; }
+
+  function pintarActualizado(){
+    const el = document.getElementById("actualizadoEn");
+    if(!el) return;
+    if(!ultimaConsulta){ el.textContent = ""; return; }
+    el.textContent = ultimaModificacion
+      ? `Planilla actualizada el ${fechaHora(ultimaModificacion)} · consultada el ${fechaHora(ultimaConsulta)}`
+      : `Datos consultados el ${fechaHora(ultimaConsulta)}`;
+  }
+
+  function explicarError(err){
+    if(err && err.name === "AbortError") return "La planilla tardó más de 25 segundos en responder. Suele ser una demora momentánea de Google: probá de nuevo en unos instantes.";
+    if(!navigator.onLine) return "No hay conexión a internet. Revisá tu conexión y volvé a intentar.";
+    if(err && err.codigo === "formato") return "La respuesta del servidor de datos no tiene el formato esperado. Puede que el Apps Script no esté publicado con acceso para «Cualquier usuario» o que falte publicar una nueva versión.";
+    if(err && err.codigo === "backend") return "La planilla informó un problema: " + err.message;
+    if(err && err.codigo === "http") return "El servidor de datos respondió con un error (" + err.message + "). Probá de nuevo en unos minutos.";
+    return "No se pudo conectar con la planilla de datos. Revisá tu conexión y volvé a intentar.";
+  }
+
+  function mostrarEstado(tipo, html){
     const estadoEl = document.getElementById("estadoCarga");
+    estadoEl.className = tipo;
+    estadoEl.innerHTML = html;
+    const b = document.getElementById("btnReintentar");
+    if(b) b.addEventListener("click", cargarDatos);
+  }
+
+  async function cargarDatos(){
+    if(cargando) return;
     if(API_URL.includes("PEGAR_AQUI")){
-      estadoEl.className = "error";
-      estadoEl.textContent = "Falta configurar la URL del backend (API_URL) en el código de esta página.";
+      mostrarEstado("error", "Falta configurar la URL del backend (API_URL) en el código de esta página.");
       return;
     }
-    estadoEl.className = "";
-    estadoEl.textContent = "Cargando datos desde la planilla…";
+    cargando = true;
+    const btn = document.getElementById("btnActualizar");
+    btn.disabled = true;
+    btn.textContent = "Actualizando…";
+    mostrarEstado("cargando", '<span class="spinner"></span>Consultando la planilla… puede demorar unos segundos.');
+    if(!ultimaConsulta){
+      document.getElementById("graficoProvincias").innerHTML = '<div class="grafico-vacio">Cargando datos…</div>';
+    }
+
+    const control = new AbortController();
+    const temporizador = setTimeout(()=> control.abort(), TIMEOUT_MS);
     try{
-      const res = await fetch(API_URL, { cache: "no-store" });
-      if(!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      if(!data.ok) throw new Error(data.error || "el backend respondió con un error");
+      const res = await fetch(API_URL, { cache: "no-store", signal: control.signal });
+      if(!res.ok) throw errorConCodigo("http", "HTTP " + res.status);
+      let data;
+      try{ data = await res.json(); }
+      catch(_){ throw errorConCodigo("formato", "respuesta no válida"); }
+      if(!data || typeof data !== "object") throw errorConCodigo("formato", "respuesta no válida");
+      if(!data.ok) throw errorConCodigo("backend", data.error || "el backend respondió con un error");
+      if(!Array.isArray(data.registros)) throw errorConCodigo("formato", "faltan los registros");
+
       MONITOREO_DATA = agruparPorAnio(data.registros);
       anios = Object.keys(MONITOREO_DATA).sort();
       if(!anioActivo || !anios.includes(anioActivo)){
         anioActivo = anios[anios.length - 1] || null;
       }
-      estadoEl.textContent = "";
+      ultimaConsulta = new Date();
+      const mod = data.actualizado ? new Date(data.actualizado) : null;
+      ultimaModificacion = mod && !isNaN(mod) ? mod : null;
+      mostrarEstado("", "");
       pintarMeta();
+      pintarActualizado();
       render();
     }catch(err){
-      estadoEl.className = "error";
-      estadoEl.textContent = "No se pudieron cargar los datos (" + err.message + "). Probá con \"Actualizar\".";
+      const previo = ultimaConsulta
+        ? ` Se siguen mostrando los datos de la última consulta correcta (${fechaHora(ultimaConsulta)}).`
+        : "";
+      mostrarEstado("error", "<b>No se pudieron cargar los datos.</b> " + escaparHtml(explicarError(err)) + previo +
+        ' <button class="btn-secundario" id="btnReintentar" type="button">Reintentar</button>');
+      if(!ultimaConsulta){
+        document.getElementById("graficoProvincias").innerHTML = '<div class="grafico-vacio">No hay datos para mostrar por el error de carga.</div>';
+      }
+    }finally{
+      clearTimeout(temporizador);
+      cargando = false;
+      btn.disabled = false;
+      btn.textContent = "↻ Actualizar";
     }
   }
 
