@@ -226,11 +226,18 @@
     color:var(--tinta-suave);
   }
   .notas b{ color:var(--tinta); }
-  .volver{ display:inline-block; margin-bottom:1rem; font-size:.82rem; color:#C9D8C4; text-decoration:none; border-bottom:1px solid transparent; }
+
+  .volver{ display:inline-block; margin-bottom:.6rem; font-size:.82rem; color:#C9D8C4; text-decoration:none; border-bottom:1px solid transparent; }
   .volver:hover{ color:#fff; border-bottom-color:#C9D8C4; }
+  .actualizado{ margin-top:.6rem; font-size:.8rem; color:#AEC0A7; }
   footer{ text-align:center; font-size:.78rem; color:var(--tinta-suave); padding:1.6rem 1.5rem 2.4rem; }
   footer a{ color:var(--tierra); text-decoration:none; }
   footer a:hover{ text-decoration:underline; }
+  .spinner{ display:inline-block; width:.85rem; height:.85rem; margin-right:.45rem; vertical-align:-.12rem; border:2px solid var(--linea); border-top-color:var(--verde-monte); border-radius:50%; animation:girar .8s linear infinite; }
+  @keyframes girar{ to{ transform:rotate(360deg); } }
+  .aviso-error{ background:#FBEEEA; border:1px solid #E7C4B9; color:#A6432F; padding:.8rem 1rem; font-size:.9rem; line-height:1.5; }
+  .aviso-error button{ margin-top:.6rem; background:var(--verde-monte); color:#fff; border:0; padding:.4rem .9rem; font:inherit; font-size:.85rem; cursor:pointer; border-radius:2px; }
+  .aviso-error button:hover{ background:var(--verde-monte-2); }
 </style>
 </head>
 <body>
@@ -241,6 +248,7 @@
     <div class="eyebrow">Programa Nacional de Extensión Forestal · Coordinación de Bosques Nativos</div>
     <h1>Unidades Regionales de Extensión (URE)</h1>
     <p class="sub">Mapa interactivo de las 8 regionales del programa: provincias que cubre cada una, equipo y vehículos asignados. Hacé clic en una región del mapa o en la lista para ver el detalle.</p>
+    <div class="actualizado" id="actualizadoEn"></div>
   </div>
 </header>
 
@@ -256,13 +264,14 @@
 </main>
 
 <div class="notas">
-  <p><b>Sobre estos datos:</b> la información de personal se limita a nombre, cargo y provincia de residencia — no se muestran datos personales sensibles (CUIT, fecha de nacimiento, dirección, teléfono ni correos). La de vehículos se limita a marca, modelo, dominio, ciudad, responsable de uso, kilometraje y estado operativo.</p>
+  <p><b>Sobre estos datos:</b> la información de personal se limita a nombre, cargo y provincia de residencia — no se muestran datos personales sensibles (CUIT, fecha de nacimiento, dirección, teléfono ni correos). La de vehículos se limita a marca, modelo, dominio, ciudad, responsable de uso, kilometraje y estado operativo. Dos vehículos que en la planilla no tenían la columna "Regional" cargada se asignaron cruzando el nombre del responsable de uso con su URE en la planilla de personal (Flavia Bernio → URE 4, Silvia Castañeda → URE 7).</p>
 </div>
 
 <footer>
-  <div>Programa Nacional de Extensión Forestal · Coordinación de Bosques Nativos · Ley 26.331</div>
+  <div>Programa Nacional de Extensión Forestal · Dirección de Bosques Nativos · Ley 26.331</div>
   <div style="margin-top:.35rem"><a href="../">Inicio</a> · <a href="../ures/">Unidades Regionales</a> · <a href="../monitoreo/">Monitoreo de Planes</a></div>
 </footer>
+
 <script src="datos_ures.js"></script>
 <script>
 (function(){
@@ -319,8 +328,8 @@
     });
 
     // Las Islas Malvinas son parte de la provincia de Tierra del Fuego,
-    // Antártida e Islas del Atlántico Sur — se pintan del mismo color que
-    // esa URE; no tienen fila propia en la hoja de Regionales.
+    // Antártida e Islas del Atlántico Sur: se pintan del mismo color que esa URE
+    // y no tienen fila propia en la hoja de Regionales.
     if(MAPA_PATHS.paths["Islas Malvinas"] && provincia_ure["Tierra del Fuego"]){
       const ureTDF = provincia_ure["Tierra del Fuego"];
       provincia_ure["Islas Malvinas"] = ureTDF;
@@ -502,29 +511,90 @@
     pintarDetalle(k);
   }
 
-  function mostrarError(msg){
-    document.getElementById("panelDetalle").innerHTML =
-      '<div class="detalle-vacio">No se pudieron cargar los datos desde Google Sheets.<br>' + msg + '</div>';
+  const TIMEOUT_MS = 25000;
+  let cargando = false;
+  let primeraCarga = true;
+
+  const escaparHtml = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fechaHora = d => d.toLocaleString("es-AR", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+  function errorConCodigo(codigo, mensaje){ const e = new Error(mensaje); e.codigo = codigo; return e; }
+
+  function explicarError(err){
+    if(err && err.codigo === "config") return "Falta pegar la URL del Apps Script en la constante URL_APPS_SCRIPT_URE del código de esta página.";
+    if(err && err.name === "AbortError") return "La planilla tardó más de 25 segundos en responder. Suele ser una demora momentánea de Google: probá de nuevo en unos instantes.";
+    if(!navigator.onLine) return "No hay conexión a internet. Revisá tu conexión y volvé a intentar.";
+    if(err && err.codigo === "formato") return "La respuesta del servidor de datos no tiene el formato esperado. Puede que el Apps Script no esté publicado con acceso para «Cualquier usuario» o que falte publicar una nueva versión.";
+    if(err && err.codigo === "backend") return "La planilla informó un problema: " + err.message;
+    if(err && err.codigo === "http") return "El servidor de datos respondió con un error (" + err.message + "). Probá de nuevo en unos minutos.";
+    return "No se pudo conectar con la planilla de datos. Revisá tu conexión y volvé a intentar.";
   }
 
-  function iniciar(){
-    if(!URL_APPS_SCRIPT_URE || URL_APPS_SCRIPT_URE.indexOf("http") !== 0){
-      mostrarError("Falta pegar la URL del Apps Script en la constante URL_APPS_SCRIPT_URE.");
-      return;
+  function mostrarError(err){
+    const reintentar = (err && err.codigo === "config") ? "" : '<br><button id="btnReintentar" type="button">Reintentar</button>';
+    document.getElementById("panelDetalle").innerHTML =
+      '<div class="aviso-error"><b>No se pudieron cargar los datos.</b> ' + escaparHtml(explicarError(err)) + reintentar + '</div>';
+    const b = document.getElementById("btnReintentar");
+    if(b) b.addEventListener("click", iniciar);
+    if(primeraCarga){
+      document.getElementById("mapaSvg").innerHTML = "";
+      document.getElementById("mapaLeyenda").innerHTML = "";
     }
-    document.getElementById("panelDetalle").innerHTML = '<div class="detalle-vacio">Cargando datos desde Google Sheets…</div>';
-    fetch(URL_APPS_SCRIPT_URE)
-      .then(r => r.json())
-      .then(json => {
-        if(!json.ok) throw new Error(json.error || "Respuesta con error.");
-        const construido = construirDatos(json.personal || [], json.vehiculos || [], json.regionales || []);
-        PROVINCIA_URE = construido.provincia_ure;
-        URES_DATA = construido.datos;
-        pintarMapa();
-        pintarLeyenda();
-        document.getElementById("panelDetalle").innerHTML = '<div class="detalle-vacio">Elegí una URE en el mapa o en la lista para ver su información.</div>';
-      })
-      .catch(err => mostrarError(err.message));
+  }
+
+  function pintarActualizado(modificacion){
+    const ahora = new Date();
+    const mod = modificacion ? new Date(modificacion) : null;
+    document.getElementById("actualizadoEn").textContent = mod && !isNaN(mod)
+      ? "Planilla actualizada el " + fechaHora(mod) + " · consultada el " + fechaHora(ahora)
+      : "Datos consultados el " + fechaHora(ahora);
+  }
+
+  async function iniciar(){
+    if(cargando) return;
+    cargando = true;
+    try{
+      if(!URL_APPS_SCRIPT_URE || URL_APPS_SCRIPT_URE.indexOf("http") !== 0){
+        throw errorConCodigo("config", "sin URL");
+      }
+      document.getElementById("panelDetalle").innerHTML =
+        '<div class="detalle-vacio"><span class="spinner"></span>Consultando la planilla… puede demorar unos segundos.</div>';
+      if(primeraCarga){
+        document.getElementById("mapaSvg").innerHTML = '<div class="detalle-vacio">Cargando mapa…</div>';
+      }
+
+      const control = new AbortController();
+      const temporizador = setTimeout(()=> control.abort(), TIMEOUT_MS);
+      let res;
+      try{
+        res = await fetch(URL_APPS_SCRIPT_URE, { signal: control.signal });
+      } finally {
+        clearTimeout(temporizador);
+      }
+      if(!res.ok) throw errorConCodigo("http", "HTTP " + res.status);
+      let json;
+      try{ json = await res.json(); }
+      catch(_){ throw errorConCodigo("formato", "respuesta no válida"); }
+      if(!json || typeof json !== "object") throw errorConCodigo("formato", "respuesta no válida");
+      if(!json.ok) throw errorConCodigo("backend", json.error || "el backend respondió con un error");
+      if(!Array.isArray(json.personal) || !Array.isArray(json.vehiculos) || !Array.isArray(json.regionales)){
+        throw errorConCodigo("formato", "faltan datos");
+      }
+
+      const construido = construirDatos(json.personal, json.vehiculos, json.regionales);
+      PROVINCIA_URE = construido.provincia_ure;
+      URES_DATA = construido.datos;
+      pintarMapa();
+      pintarLeyenda();
+      primeraCarga = false;
+      pintarActualizado(json.actualizado);
+      document.getElementById("panelDetalle").innerHTML =
+        '<div class="detalle-vacio">Elegí una URE en el mapa o en la lista para ver su información.</div>';
+      if(ureActiva) seleccionarURE(ureActiva);
+    }catch(err){
+      mostrarError(err);
+    }finally{
+      cargando = false;
+    }
   }
 
   iniciar();
