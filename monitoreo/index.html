@@ -527,6 +527,9 @@
   @media (prefers-reduced-motion: reduce){
     *{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
   }
+
+  .leyenda-anios{ display:flex; flex-wrap:wrap; gap:1rem; margin-top:.6rem; font-size:.8rem; color:var(--tinta-suave); }
+  .leyenda-anios i{ display:inline-block; width:.7rem; height:.7rem; margin-right:.35rem; border-radius:1px; vertical-align:-.05rem; }
 </style>
 </head>
 <body>
@@ -555,6 +558,14 @@
   </section>
 
   <section class="panel-extra" id="panelExtra">
+    <div class="card-extra" id="cardAnios" style="grid-column:1 / -1" hidden>
+      <h3>Planes monitoreados año a año</h3>
+      <div id="graficoAnios"></div>
+      <div class="leyenda-anios">
+        <span><i style="background:#2F4F3A"></i>Alcanzados por SAT</span>
+        <span><i style="background:#A9BCA3"></i>Sin SAT o sin dato</span>
+      </div>
+    </div>
     <div class="card-extra">
       <h3>Planes por trimestre</h3>
       <div id="graficoTrimestre"></div>
@@ -568,6 +579,7 @@
   <div class="anios" id="tabsAnios"></div>
 
   <div class="filtros">
+    <select id="fAnio" hidden title="Filtrar por año (solo en «Todos los planes»)"><option value="">Año — todos</option></select>
     <select id="fProvincia"><option value="">Provincia — todas</option></select>
     <select id="fTrimestre"><option value="">Trimestre — todos</option></select>
     <select id="fSAT"><option value="">Alcanzado por SAT — todos</option></select>
@@ -860,7 +872,15 @@
 
     const fP = document.getElementById("fProvincia");
     const fT = document.getElementById("fTrimestre");
-    const valP = fP.value, valT = fT.value;
+    const fA = document.getElementById("fAnio");
+    const valP = fP.value, valT = fT.value, valA = fA.value;
+
+    // El filtro por año solo tiene sentido en «Todos los planes».
+    const aniosDisponibles = [...new Set(datos.map(r=>norm(r["Año"])).filter(Boolean))].sort();
+    fA.hidden = anioActivo !== TODOS_KEY;
+    fA.innerHTML = '<option value="">Año — todos</option>';
+    elOptions(fA, aniosDisponibles);
+    fA.value = (anioActivo === TODOS_KEY && aniosDisponibles.includes(valA)) ? valA : "";
 
     fP.innerHTML = '<option value="">Provincia — todas</option>';
     fT.innerHTML = '<option value="">Trimestre — todos</option>';
@@ -874,11 +894,13 @@
   function aplicarFiltros(datos){
     const p = document.getElementById("fProvincia").value;
     const t = document.getElementById("fTrimestre").value;
+    const a = anioActivo === TODOS_KEY ? document.getElementById("fAnio").value : "";
     const sat = document.getElementById("fSAT").value;
     const comp = document.getElementById("fCompletitud").value;
     const texto = document.getElementById("fTexto").value.trim().toLowerCase();
 
     return datos.filter(r=>{
+      if(a && norm(r["Año"]) !== a) return false;
       if(p && normProvincia(r["Provincia"]) !== p) return false;
       if(t && norm(r["Trimestre"]) !== t) return false;
       if(sat && normSat(r["Alcanzado por SAT?"]) !== sat) return false;
@@ -930,6 +952,7 @@
 
   function valoresFiltros(){
     return {
+      anio: anioActivo === TODOS_KEY ? document.getElementById("fAnio").value : "",
       provincia: document.getElementById("fProvincia").value,
       trimestre: document.getElementById("fTrimestre").value,
       sat: document.getElementById("fSAT").value,
@@ -940,7 +963,7 @@
 
   function hayFiltrosActivos(){
     const f = valoresFiltros();
-    return !!(f.provincia || f.trimestre || f.sat || f.completitud || f.texto);
+    return !!(f.anio || f.provincia || f.trimestre || f.sat || f.completitud || f.texto);
   }
 
   function pintarResumen(datosAnio, filtrados){
@@ -1008,6 +1031,7 @@
     if(filtrosEl){
       const f = valoresFiltros();
       const partes = [];
+      if(f.anio) partes.push(`Año: <b>${f.anio}</b>`);
       if(f.provincia) partes.push(`Provincia: <b>${f.provincia}</b>`);
       if(f.trimestre) partes.push(`Trimestre: <b>${f.trimestre}</b>`);
       if(f.sat) partes.push(`Alcanzado por SAT: <b>${f.sat}</b>`);
@@ -1092,8 +1116,57 @@
       .join("");
   }
 
+  // --- Evolución año a año (solo en «Todos los planes»; responde a los filtros) ---
+  function pintarAnios(datos){
+    const card = document.getElementById("cardAnios");
+    const cont = document.getElementById("graficoAnios");
+    if(!card || !cont) return;
+    card.hidden = anioActivo !== TODOS_KEY;
+    if(card.hidden) return;
+    if(!datos.length){
+      cont.innerHTML = '<div class="grafico-vacio">Sin datos con los filtros aplicados.</div>';
+      return;
+    }
+
+    const porA = {};
+    datos.forEach(r=>{
+      const a = norm(r["Año"]) || "Sin año";
+      const o = porA[a] || (porA[a] = { total:0, sat:0 });
+      o.total++;
+      if(normSat(r["Alcanzado por SAT?"]) === "Sí") o.sat++;
+    });
+    const as = Object.keys(porA).sort((x,y)=> x.localeCompare(y, "es", { numeric:true }));
+    const max = Math.max(...as.map(a=>porA[a].total));
+    const bw = 72, gap = 44, mi = 16, ms = 28, ah = 150, minf = 50;
+    const w = mi * 2 + as.length * bw + (as.length - 1) * gap;
+    const h = ms + ah + minf;
+    let svg = `<line x1="0" y1="${ms+ah}" x2="${w}" y2="${ms+ah}" stroke="#C9C3AC" stroke-width="1"/>`;
+    as.forEach((a,i)=>{
+      const o = porA[a];
+      const x = mi + i * (bw + gap);
+      const altoT = (o.total / max) * ah;
+      const altoS = (o.sat / max) * ah;
+      const yT = ms + ah - altoT;
+      const sinSat = o.total - o.sat;
+      if(sinSat) svg += `<rect x="${x}" y="${yT.toFixed(1)}" width="${bw}" height="${(altoT - altoS).toFixed(1)}" fill="#A9BCA3"><title>${a}: ${sinSat} sin SAT o sin dato</title></rect>`;
+      if(o.sat) svg += `<rect x="${x}" y="${(ms + ah - altoS).toFixed(1)}" width="${bw}" height="${altoS.toFixed(1)}" fill="#2F4F3A"><title>${a}: ${o.sat} alcanzados por SAT</title></rect>`;
+      svg += `<text x="${x + bw/2}" y="${(yT - 7).toFixed(1)}" font-size="13" font-weight="600" fill="#1C1A16" text-anchor="middle">${o.total}</text>`;
+      svg += `<text x="${x + bw/2}" y="${ms + ah + 18}" font-size="12" font-weight="600" fill="#1C1A16" text-anchor="middle">${a}</text>`;
+      if(i > 0){
+        const prev = porA[as[i-1]].total;
+        if(prev > 0){
+          const pct = Math.round((o.total - prev) / prev * 100);
+          const flecha = pct > 0 ? "▲" : pct < 0 ? "▼" : "=";
+          svg += `<text x="${x + bw/2}" y="${ms + ah + 34}" font-size="11" fill="#514E44" text-anchor="middle">${flecha} ${Math.abs(pct)}% vs ${as[i-1]}</text>`;
+        }
+      }
+    });
+    cont.innerHTML = `<svg role="img" aria-label="Gráfico de barras: planes monitoreados año a año" viewBox="0 0 ${w} ${h}" width="${Math.max(w, 220)}" height="${h}" style="max-width:100%; height:auto; display:block; font-family:'IBM Plex Sans',sans-serif;" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+  }
+
   // --- Gráficos complementarios (responden a los filtros) ---
   function pintarExtras(datos){
+    pintarAnios(datos);
     const cT = document.getElementById("graficoTrimestre");
     const cS = document.getElementById("graficoSAT");
     if(!cT || !cS) return;
@@ -1195,7 +1268,7 @@
     pintarTabla(filtrados);
   }
 
-  ["fProvincia","fTrimestre","fSAT","fCompletitud","fTexto"].forEach(id=>{
+  ["fAnio","fProvincia","fTrimestre","fSAT","fCompletitud","fTexto"].forEach(id=>{
     document.getElementById(id).addEventListener("input", render);
     document.getElementById(id).addEventListener("change", render);
   });
@@ -1203,6 +1276,7 @@
     document.getElementById("fProvincia").value = "";
     document.getElementById("fTrimestre").value = "";
     document.getElementById("fSAT").value = "";
+    document.getElementById("fAnio").value = "";
     document.getElementById("fCompletitud").value = "";
     document.getElementById("fTexto").value = "";
     render();
