@@ -238,6 +238,17 @@
   .aviso-error{ background:#FBEEEA; border:1px solid #E7C4B9; color:#A6432F; padding:.8rem 1rem; font-size:.9rem; line-height:1.5; }
   .aviso-error button{ margin-top:.6rem; background:var(--verde-monte); color:#fff; border:0; padding:.4rem .9rem; font:inherit; font-size:.85rem; cursor:pointer; border-radius:2px; }
   .aviso-error button:hover{ background:var(--verde-monte-2); }
+
+  /* ---------- Accesibilidad: foco visible para quien navega con teclado ---------- */
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible,
+  th.ordenable:focus-visible, #mapaSvg path:focus-visible, .celda.clic:focus-visible{
+    outline:3px solid #B9812E;
+    outline-offset:2px;
+  }
+  #mapaSvg path:focus-visible{ outline:none; stroke:#1C1A16; stroke-width:3; }
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -258,7 +269,7 @@
     <div class="mapa-leyenda" id="mapaLeyenda"></div>
   </section>
 
-  <section class="panel-detalle" id="panelDetalle">
+  <section class="panel-detalle" id="panelDetalle" aria-live="polite">
     <div class="detalle-vacio">Elegí una URE en el mapa o en la lista para ver su información.</div>
   </section>
 </main>
@@ -395,11 +406,14 @@
     Object.keys(MAPA_PATHS.paths).forEach(prov=>{
       const ure = String(PROVINCIA_URE[prov]);
       const color = COLOR_URE[ure] || "#CCC";
-      paths += `<path d="${MAPA_PATHS.paths[prov]}" fill="${color}" data-ure="${ure}" data-prov="${prov}"><title>${prov} — ${NOMBRE_URE[ure] || ure}</title></path>`;
+      paths += `<path tabindex="0" role="button" aria-label="${prov}, ${NOMBRE_URE[ure] || ure}. Ver detalle." d="${MAPA_PATHS.paths[prov]}" fill="${color}" data-ure="${ure}" data-prov="${prov}"><title>${prov} — ${NOMBRE_URE[ure] || ure}</title></path>`;
     });
-    cont.innerHTML = `<svg id="mapaSvgEl" viewBox="0 0 ${MAPA_PATHS.ancho} ${MAPA_PATHS.alto}" xmlns="http://www.w3.org/2000/svg">${paths}</svg>`;
+    cont.innerHTML = `<svg id="mapaSvgEl" role="group" aria-label="Mapa de Argentina por Unidad Regional. Usá Tab para recorrer las provincias y Enter para ver el detalle." viewBox="0 0 ${MAPA_PATHS.ancho} ${MAPA_PATHS.alto}" xmlns="http://www.w3.org/2000/svg">${paths}</svg>`;
     cont.querySelectorAll("path").forEach(p=>{
       p.addEventListener("click", ()=> seleccionarURE(p.getAttribute("data-ure")));
+      p.addEventListener("keydown", e=>{
+        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); seleccionarURE(p.getAttribute("data-ure")); }
+      });
     });
   }
 
