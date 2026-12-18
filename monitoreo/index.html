@@ -516,6 +516,17 @@
     thead th{ position:static; }
     tbody tr{ break-inside:avoid; }
   }
+
+  /* ---------- Accesibilidad: foco visible para quien navega con teclado ---------- */
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible,
+  th.ordenable:focus-visible, #mapaSvg path:focus-visible, .celda.clic:focus-visible{
+    outline:3px solid #B9812E;
+    outline-offset:2px;
+  }
+  #mapaSvg path:focus-visible{ outline:none; stroke:#1C1A16; stroke-width:3; }
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -574,7 +585,7 @@
     <button class="btn-primario" id="btnAbrirForm" type="button">+ Agregar monitoreo</button>
   </div>
   <div class="conteo-filtro" id="conteoFiltro"></div>
-  <div id="estadoCarga"></div>
+  <div id="estadoCarga" role="status" aria-live="polite"></div>
 
   <div class="tabla-wrap">
     <table>
@@ -790,9 +801,16 @@
     columnasActivas().forEach(c=>{
       const th = document.createElement("th");
       th.className = "ordenable";
+      th.tabIndex = 0;
+      th.setAttribute("role", "columnheader");
+      th.setAttribute("aria-sort", ordenColumna === c.key ? (ordenDireccion === 1 ? "ascending" : "descending") : "none");
+      th.title = "Ordenar por " + c.label;
       let flecha = "";
       if(ordenColumna === c.key) flecha = ordenDireccion === 1 ? " ▲" : " ▼";
       th.textContent = c.label + flecha;
+      th.addEventListener("keydown", e=>{
+        if(e.key === "Enter" || e.key === " "){ e.preventDefault(); th.click(); }
+      });
       th.addEventListener("click", ()=>{
         if(ordenColumna === c.key){
           ordenDireccion = -ordenDireccion;
@@ -950,11 +968,14 @@
         <div class="num">${pct(conSat)}<small>%</small></div>
         <div class="etiqueta">Alcanzados por SAT (${conSat} de ${total})</div>
       </div>
-      <div class="celda clic" id="celdaIncompletos" title="Clic para ver solo los registros con datos sin cargar (otro clic para volver)">
+      <div class="celda clic" id="celdaIncompletos" role="button" tabindex="0" title="Clic para ver solo los registros con datos sin cargar (otro clic para volver)">
         <div class="num" style="${incompletos ? "color:#A6432F" : ""}">${incompletos}</div>
         <div class="etiqueta">Registros con datos incompletos (de ${total})</div>
       </div>
     `;
+    document.getElementById("celdaIncompletos").addEventListener("keydown", e=>{
+      if(e.key === "Enter" || e.key === " "){ e.preventDefault(); e.currentTarget.click(); }
+    });
     document.getElementById("celdaIncompletos").addEventListener("click", ()=>{
       const f = document.getElementById("fCompletitud");
       f.value = f.value === "incompletos" ? "" : "incompletos";
@@ -1058,7 +1079,7 @@
       etiquetasSvg += `<text x="${xLabel.toFixed(1)}" y="${yLabel}" font-size="10.5" fill="#1C1A16" text-anchor="end" transform="rotate(-40 ${xLabel.toFixed(1)} ${yLabel})">${p}${aniosOrdenados.length > 1 ? " (" + totalDe(p) + ")" : ""}</text>`;
     });
 
-    cont.innerHTML = `<svg viewBox="0 0 ${anchoTotal} ${altoTotal}" width="${anchoTotal}" height="${altoTotal}" xmlns="http://www.w3.org/2000/svg" style="font-family:'IBM Plex Sans',sans-serif; display:block;">
+    cont.innerHTML = `<svg role="img" aria-label="Gráfico de barras: planes monitoreados por provincia y año. Los valores también figuran en la tabla de abajo." viewBox="0 0 ${anchoTotal} ${altoTotal}" width="${anchoTotal}" height="${altoTotal}" xmlns="http://www.w3.org/2000/svg" style="font-family:'IBM Plex Sans',sans-serif; display:block;">
       <line x1="${margenIzq}" y1="${margenSup}" x2="${margenIzq}" y2="${margenSup+altoGrafico}" stroke="#C9C3AC" stroke-width="1"/>
       <line x1="${margenIzq}" y1="${margenSup+altoGrafico}" x2="${anchoTotal}" y2="${margenSup+altoGrafico}" stroke="#C9C3AC" stroke-width="1"/>
       ${ticksSvg}
@@ -1100,7 +1121,7 @@
       svg += `<text x="${x + bw/2}" y="${(y-5).toFixed(1)}" font-size="11" font-weight="600" fill="#1C1A16" text-anchor="middle">${porT[t]}</text>`;
       svg += `<text x="${x + bw/2}" y="${ms+ah+17}" font-size="11" fill="#514E44" text-anchor="middle">${etiqueta}</text>`;
     });
-    cT.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${Math.max(w, 160)}" height="${h}" style="max-width:100%; height:auto; display:block; font-family:'IBM Plex Sans',sans-serif;" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+    cT.innerHTML = `<svg role="img" aria-label="Gráfico de barras: planes por trimestre" viewBox="0 0 ${w} ${h}" width="${Math.max(w, 160)}" height="${h}" style="max-width:100%; height:auto; display:block; font-family:'IBM Plex Sans',sans-serif;" xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
 
     // Alcance de SAT
     const si = datos.filter(r=>normSat(r["Alcanzado por SAT?"]) === "Sí").length;
