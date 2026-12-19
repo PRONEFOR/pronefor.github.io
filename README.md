@@ -89,8 +89,8 @@ Paleta: verde monte `#223A2C`, tierra `#8A5A34`, papel `#F1EFE4`. Tipografías: 
 
 ## Responsables
 
-- Mantenimiento del sitio: _(completar)_
-- Propietario de las planillas y los Apps Script: _(completar)_
-- Cuentas con permiso de escritura en el repositorio: _(completar)_
+- Mantenimiento del sitio: _(PRONEFOR - PPICCHIO)_
+- Propietario de las planillas y los Apps Script: _(PRONEFOR - PPICCHIO)_
+- Cuentas con permiso de escritura en el repositorio: _(PRONEFOR - PPICCHIO)_
 
 > Recomendación: que las planillas, los Apps Script y el repositorio pertenezcan a una cuenta institucional o tengan al menos dos responsables, para que el sistema no dependa de una sola persona.
