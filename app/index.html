@@ -21,6 +21,7 @@ textarea{min-height:76px}.row{display:flex;gap:8px}
 .ch{display:flex;flex-wrap:wrap;gap:6px}.ch label{border:1px solid #b8b29a;border-radius:18px;padding:8px 13px;background:#fff;font-size:15px}
 .ch input{display:none}.ch label:has(input:checked){background:var(--v);color:#fff;border-color:var(--v)}
 .b{padding:11px 14px;border:0;border-radius:6px;background:var(--t);color:#fff;font:inherit;font-weight:600}.g{background:var(--v)}.x{background:#8f2d2d}
+.dic{position:relative}.dic input,.dic textarea{padding-right:50px}.mic{position:absolute;right:5px;top:5px;width:40px;height:40px;border:0;border-radius:50%;background:var(--v);display:flex;align-items:center;justify-content:center;padding:0}.mic svg{pointer-events:none}.mic.on{background:#c0392b;animation:pl 1s infinite}@keyframes pl{50%{opacity:.55}}.nosr .mic{display:none}
 .gal{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.th{position:relative;width:calc(50% - 4px)}.th img{display:block;width:100%;border-radius:6px}.th .b{position:absolute;top:4px;right:4px;padding:1px 10px;border-radius:14px;font-size:18px}
 .fila{border:1px solid var(--l);border-radius:6px;padding:10px;margin:8px 0;background:var(--p)}.fila>*{margin:4px 0}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--l);padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:5}.bar .b{flex:1}
@@ -118,9 +119,19 @@ const ok=s=>!s||(Array.isArray(cur.data[s[0]])?cur.data[s[0]].includes(s[1]):cur
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(t.h);t.h=setTimeout(()=>t.hidden=true,3500)};
 const COLS=[['poa','POA'],['act','Actividad planificada (según SIIF)'],['est','Estado de ejecución',['Ejecutada','Ejecutada parcialmente','En ejecución','No ejecutada']],['obs','Observaciones (cómo impacta en el bosque)']];
 const TB={T2A:{c:COLS,a:'+ Agregar actividad'},T1K:{c:[['nombre','Nombre'],['apellido','Apellido'],['cargo','Cargo']],a:'+ Agregar técnico'},T1L:{c:[['coord','Coordenadas (lat, long)','gps'],['obs','Observaciones','area']],a:'+ Agregar otro acceso'}};
-function tabla(t,v){const T=TB[t];return (v&&v.length?v:[{}]).map((r,i)=>{const at=`data-t=${t} data-r=${i}`;return`<div class=fila>${T.c.map(([k,l,o])=>`<label class=q>${l}</label>`+(o==='gps'?`<div class=row><input type=text ${at} data-c=${k} value="${esc(r[k])}" placeholder="lat, long"><button type=button class="b g" ${at} data-gt data-c=${k}>Ubicación</button></div>`:o==='area'?`<textarea ${at} data-c=${k}>${esc(r[k])}</textarea>`:o?`<select ${at} data-c=${k}><option value="">Elegir…</option>${o.map(x=>`<option${r[k]===x?' selected':''}>${x}</option>`).join('')}</select>`:`<input type=text ${at} data-c=${k} value="${esc(r[k])}">`)).join('')}<button type=button class="b x" data-t=${t} data-delrow=${i}>Quitar</button></div>`}).join('')+`<button type=button class="b g" data-t=${t} data-addrow>${T.a}</button>`}
+function tabla(t,v){const T=TB[t];return (v&&v.length?v:[{}]).map((r,i)=>{const at=`data-t=${t} data-r=${i}`;return`<div class=fila>${T.c.map(([k,l,o])=>`<label class=q>${l}</label>`+(o==='gps'?`<div class=row><input type=text ${at} data-c=${k} value="${esc(r[k])}" placeholder="lat, long"><button type=button class="b g" ${at} data-gt data-c=${k}>Ubicación</button></div>`:o==='area'?`<div class=dic><textarea ${at} data-c=${k}>${esc(r[k])}</textarea>${MIC}</div>`:o?`<select ${at} data-c=${k}><option value="">Elegir…</option>${o.map(x=>`<option${r[k]===x?' selected':''}>${x}</option>`).join('')}</select>`:`<div class=dic><input type=text ${at} data-c=${k} value="${esc(r[k])}">${MIC}</div>`)).join('')}<button type=button class="b x" data-t=${t} data-delrow=${i}>Quitar</button></div>`}).join('')+`<button type=button class="b g" data-t=${t} data-addrow>${T.a}</button>`}
 const lst=(id,v)=>[].concat(v||[]).map((f,i)=>`<div class=fila>${esc(f.n)} (${Math.round(f.d.length*.75/1024)} KB) <button type=button class="b x" data-delarch="${id}" data-i=${i}>Quitar</button></div>`).join('');
 const pos=ok=>navigator.geolocation.getCurrentPosition(p=>ok(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)} (±${Math.round(p.coords.accuracy)} m)`),()=>toast('No se pudo obtener la ubicación. Activá el GPS o escribila a mano.'),{enableHighAccuracy:true,timeout:20000});
+const MIC='<button type=button class=mic data-mic aria-label="Dictar por voz"><svg viewBox="0 0 24 24" width=20 height=20 fill="#fff"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,micB=null;
+if(!SR)document.documentElement.classList.add('nosr');
+function dictar(b){const el=b.previousElementSibling;if(!SR)return toast('Este navegador no permite dictado por voz');
+ if(rec){const mismo=micB===b;rec.stop();if(mismo)return}
+ const r=new SR();r.lang='es-AR';r.interimResults=false;r.continuous=false;micB=b;rec=r;b.classList.add('on');
+ r.onresult=ev=>{let t='';for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)t+=ev.results[i][0].transcript;t=t.trim();if(t){el.value=(el.value&&!/\s$/.test(el.value)?el.value+' ':el.value)+t;el.dispatchEvent(new Event('input',{bubbles:true}))}};
+ r.onerror=e=>toast(e.error==='not-allowed'||e.error==='service-not-allowed'?'Permití el micrófono para Chrome (candado de la barra de direcciones)':e.error==='network'?'El dictado necesita conexión a internet':e.error==='no-speech'?'No se escuchó nada, probá de nuevo':e.error==='aborted'?'':'No se pudo dictar ('+e.error+')');
+ r.onend=()=>{b.classList.remove('on');if(rec===r){rec=null;micB=null}};
+ try{r.start()}catch{b.classList.remove('on');rec=null;micB=null}}
 const gal=(id,v)=>[].concat(v||[]).map((u,i)=>`<div class=th><img src="${u}"><button type=button class="b x" data-delfoto="${id}" data-i=${i}>×</button></div>`).join('');
 function fld([id,l,ty,o]){const v=cur.data[id];let x;
  if(ty==='H')return`<h3>${l}</h3>`;
@@ -129,10 +140,10 @@ function fld([id,l,ty,o]){const v=cur.data[id];let x;
  if(ty==='c')x=`<div class=ch>${o.map(k=>`<label><input type=radio name="${id}" value="${k}"${v===k?' checked':''}>${k}</label>`).join('')}</div>`;
  else if(ty==='m')x=`<div class=ch>${o.map(k=>`<label><input type=checkbox name="${id}" value="${k}"${(v||[]).includes(k)?' checked':''}>${k}</label>`).join('')}</div>`;
  else if(ty==='s')x=`<select name="${id}"><option value="">Elegir…</option>${o.map(k=>`<option${v===k?' selected':''}>${k}</option>`).join('')}</select>`;
- else if(ty==='a')x=`<textarea name="${id}">${esc(v)}</textarea>`;
+ else if(ty==='a')x=`<div class=dic><textarea name="${id}">${esc(v)}</textarea>${MIC}</div>`;
  else if(ty==='g')x=`<div class=row><input type=text name="${id}" placeholder="lat, long" value="${esc(v)}"><button type=button class="b g" data-gps="${id}">Ubicación</button></div>`;
  else if(ty==='f')x=`<div class=row><label class="b g">Sacar foto<input type=file accept="image/*" capture=environment data-foto="${id}" hidden></label><label class="b">Elegir de galería<input type=file accept="image/*" multiple data-foto="${id}" hidden></label></div><div class=gal data-gal="${id}">${gal(id,v)}</div>`;
- else x=`<input type=${{t:'text',n:'number',d:'date',h:'time'}[ty]} name="${id}" value="${esc(v)}"${ty==='n'?' inputmode=decimal step=any':''}>`;
+ else{const i=`<input type=${{t:'text',n:'number',d:'date',h:'time'}[ty]} name="${id}" value="${esc(v)}"${ty==='n'?' inputmode=decimal step=any':''}>`;x=ty==='t'?`<div class=dic>${i}${MIC}</div>`:i}
  return`<div class=f data-f="${id}"><label class=q>${l}</label>${x}</div>`}
 function vis(){document.querySelectorAll('[data-f]').forEach(e=>e.hidden=!ok(DEP[e.dataset.f]));document.querySelectorAll('details[data-s]').forEach(e=>e.hidden=!ok(S[e.dataset.s].s))}
 function draw(open){$('#form').innerHTML=S.map((s,i)=>`<details data-s=${i}${i===open?' open':''}><summary>${s.t}</summary><div class=body>${s.f.map(fld).join('')}</div></details>`).join('');vis()}
@@ -147,6 +158,7 @@ $('#form').addEventListener('input',e=>{const el=e.target;
  const k=el.name;if(!k)return;cur.data[k]=el.type==='checkbox'?[...document.querySelectorAll(`[name="${k}"]:checked`)].map(x=>x.value):el.value;if(k==='1E'){const s=estacion(el.value);if(s){cur.data['1Es']=s;const r=document.querySelector(`[name="1Es"][value="${s}"]`);if(r)r.checked=true}}vis();save()});
 $('#form').addEventListener('change',async e=>{const el=e.target;if(el.dataset.arch){const id=el.dataset.arch,a=[].concat(cur.data[id]||[]);for(const f of el.files){if(!/\.(kmz|kml|zip|shp|shx|dbf|prj|cpg|gpx|geojson)$/i.test(f.name)){toast('Formato no admitido: '+f.name);continue}if(f.size>5e6){toast(f.name+' supera los 5 MB');continue}a.push({n:f.name,m:f.type||'application/octet-stream',d:await new Promise(r=>{const q=new FileReader();q.onload=()=>r(q.result);q.readAsDataURL(f)})})}el.value='';cur.data[id]=a;document.querySelector(`[data-lst="${id}"]`).innerHTML=lst(id,a);save();return}if(!el.dataset.foto||!el.files.length)return;const id=el.dataset.foto,a=[].concat(cur.data[id]||[]),fs=[...el.files];el.value='';toast('Procesando foto…');for(const f of fs)a.push(await shrink(f));cur.data[id]=a;document.querySelector(`[data-gal="${id}"]`).innerHTML=gal(id,a);save();toast(a.length+(a.length===1?' foto cargada':' fotos cargadas'))});
 $('#form').addEventListener('click',e=>{const b=e.target,d=b.dataset;
+ if('mic'in d)return dictar(b);
  if(d.delfoto){const a=cur.data[d.delfoto];a.splice(d.i,1);document.querySelector(`[data-gal="${d.delfoto}"]`).innerHTML=gal(d.delfoto,a);return save()}
  if('gt'in d)return pos(v=>{const A=cur.data[d.t]=cur.data[d.t]||[{}];(A[d.r]=A[d.r]||{})[d.c]=v;b.previousElementSibling.value=v;save()});
  if(d.delarch){const a=cur.data[d.delarch];a.splice(d.i,1);document.querySelector(`[data-lst="${d.delarch}"]`).innerHTML=lst(d.delarch,a);return save()}
