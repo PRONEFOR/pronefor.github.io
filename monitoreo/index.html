@@ -415,7 +415,11 @@
   .badge.si{ background:#DEE9DA; color:var(--verde-monte-2); }
   .badge.no{ background:#F1E4DD; color:var(--tierra); }
   .badge.na{ background:#EFEDE3; color:var(--tinta-suave); }
-  .obs{ max-width:280px; color:var(--tinta-suave); font-size:.8rem; }
+  /* Observaciones: columna ancha (3 veces el ancho anterior de 280px) para que las filas no queden tan altas */
+  .obs{ width:840px; min-width:840px; max-width:840px; color:var(--tinta-suave); font-size:.8rem; }
+  @media (max-width: 720px){
+    .obs{ width:75vw; min-width:75vw; max-width:75vw; }
+  }
   .if-code{ font-family:"IBM Plex Mono", monospace; font-size:.74rem; color:var(--tinta-suave); }
   .vacio{
     padding:2.4rem 1rem;
@@ -513,6 +517,7 @@
     .panel-extra, .card-extra, .resumen, .panorama{ break-inside:avoid; }
     .tabla-wrap{ overflow:visible; border:none; }
     table{ min-width:0; font-size:.68rem; }
+    .obs{ width:auto; min-width:0; max-width:260px; }
     thead th{ position:static; }
     tbody tr{ break-inside:avoid; }
   }
