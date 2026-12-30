@@ -377,7 +377,7 @@
     border-collapse:collapse;
     width:100%;
     font-size:.84rem;
-    min-width:1800px;
+    min-width:1150px;
   }
   thead th{
     text-align:left;
@@ -415,12 +415,7 @@
   .badge.si{ background:#DEE9DA; color:var(--verde-monte-2); }
   .badge.no{ background:#F1E4DD; color:var(--tierra); }
   .badge.na{ background:#EFEDE3; color:var(--tinta-suave); }
-  .obs{
-    min-width: 840px;
-    max-width: 840px; /* o simplemente width: 840px; */
-    color: var(--tinta-suave);
-    font-size: .8rem;
-  }
+  .obs{ max-width:280px; color:var(--tinta-suave); font-size:.8rem; }
   .if-code{ font-family:"IBM Plex Mono", monospace; font-size:.74rem; color:var(--tinta-suave); }
   .vacio{
     padding:2.4rem 1rem;
@@ -587,7 +582,7 @@
     <select id="fAnio" hidden title="Filtrar por año (solo en «Todos los planes»)"><option value="">Año — todos</option></select>
     <select id="fProvincia"><option value="">Provincia — todas</option></select>
     <select id="fTrimestre"><option value="">Trimestre — todos</option></select>
-    <select id="fSAT"><option value="">Alcanzado por SAT — todos</option></select>
+    <select id="fURE"><option value="">URE — todas</option></select>
     <select id="fCompletitud" title="Registros con campos obligatorios sin cargar">
       <option value="">Datos — todos</option>
       <option value="incompletos">Solo incompletos</option>
@@ -878,7 +873,20 @@
     const fP = document.getElementById("fProvincia");
     const fT = document.getElementById("fTrimestre");
     const fA = document.getElementById("fAnio");
-    const valP = fP.value, valT = fT.value, valA = fA.value;
+    const fU = document.getElementById("fURE");
+    const valP = fP.value, valT = fT.value, valA = fA.value, valU = fU.value;
+
+    // URE: se ordenan numéricamente (1, 2, ... 10) y se muestran como «URE 1», «URE 2»...
+    const ures = [...new Set(datos.map(r=>norm(r["URE N°"])).filter(Boolean))]
+      .sort((x,y)=> x.localeCompare(y, "es", { numeric:true }));
+    fU.innerHTML = '<option value="">URE — todas</option>';
+    ures.forEach(u=>{
+      const o = document.createElement("option");
+      o.value = u;
+      o.textContent = /^\d+$/.test(u) ? "URE " + u : u;
+      fU.appendChild(o);
+    });
+    fU.value = ures.includes(valU) ? valU : "";
 
     // El filtro por año solo tiene sentido en «Todos los planes».
     const aniosDisponibles = [...new Set(datos.map(r=>norm(r["Año"])).filter(Boolean))].sort();
@@ -900,7 +908,7 @@
     const p = document.getElementById("fProvincia").value;
     const t = document.getElementById("fTrimestre").value;
     const a = anioActivo === TODOS_KEY ? document.getElementById("fAnio").value : "";
-    const sat = document.getElementById("fSAT").value;
+    const ure = document.getElementById("fURE").value;
     const comp = document.getElementById("fCompletitud").value;
     const texto = document.getElementById("fTexto").value.trim().toLowerCase();
 
@@ -908,7 +916,7 @@
       if(a && norm(r["Año"]) !== a) return false;
       if(p && normProvincia(r["Provincia"]) !== p) return false;
       if(t && norm(r["Trimestre"]) !== t) return false;
-      if(sat && normSat(r["Alcanzado por SAT?"]) !== sat) return false;
+      if(ure && norm(r["URE N°"]) !== ure) return false;
       if(comp === "incompletos" && !esIncompleto(r)) return false;
       if(comp === "completos" && esIncompleto(r)) return false;
       if(texto){
@@ -960,7 +968,7 @@
       anio: anioActivo === TODOS_KEY ? document.getElementById("fAnio").value : "",
       provincia: document.getElementById("fProvincia").value,
       trimestre: document.getElementById("fTrimestre").value,
-      sat: document.getElementById("fSAT").value,
+      ure: document.getElementById("fURE").value,
       completitud: document.getElementById("fCompletitud").value,
       texto: document.getElementById("fTexto").value.trim()
     };
@@ -968,7 +976,7 @@
 
   function hayFiltrosActivos(){
     const f = valoresFiltros();
-    return !!(f.anio || f.provincia || f.trimestre || f.sat || f.completitud || f.texto);
+    return !!(f.anio || f.provincia || f.trimestre || f.ure || f.completitud || f.texto);
   }
 
   function pintarResumen(datosAnio, filtrados){
@@ -1039,7 +1047,7 @@
       if(f.anio) partes.push(`Año: <b>${f.anio}</b>`);
       if(f.provincia) partes.push(`Provincia: <b>${f.provincia}</b>`);
       if(f.trimestre) partes.push(`Trimestre: <b>${f.trimestre}</b>`);
-      if(f.sat) partes.push(`Alcanzado por SAT: <b>${f.sat}</b>`);
+      if(f.ure) partes.push(`URE: <b>${f.ure}</b>`);
       if(f.completitud) partes.push(`Datos: <b>${f.completitud === "incompletos" ? "solo incompletos" : "solo completos"}</b>`);
       if(f.texto) partes.push(`Búsqueda: <b>${f.texto.replace(/</g, "&lt;")}</b>`);
       filtrosEl.innerHTML = `Mostrando <b>${datosAnio.length}</b> plan${datosAnio.length === 1 ? "" : "es"} monitoreado${datosAnio.length === 1 ? "" : "s"}`
@@ -1273,14 +1281,14 @@
     pintarTabla(filtrados);
   }
 
-  ["fAnio","fProvincia","fTrimestre","fSAT","fCompletitud","fTexto"].forEach(id=>{
+  ["fAnio","fProvincia","fTrimestre","fURE","fCompletitud","fTexto"].forEach(id=>{
     document.getElementById(id).addEventListener("input", render);
     document.getElementById(id).addEventListener("change", render);
   });
   document.getElementById("btnLimpiar").addEventListener("click", ()=>{
     document.getElementById("fProvincia").value = "";
     document.getElementById("fTrimestre").value = "";
-    document.getElementById("fSAT").value = "";
+    document.getElementById("fURE").value = "";
     document.getElementById("fAnio").value = "";
     document.getElementById("fCompletitud").value = "";
     document.getElementById("fTexto").value = "";
